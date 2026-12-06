@@ -1,31 +1,6 @@
-// ===== Data galeri (foto ada di assets/foto) =====
-const CATEGORIES = {
-  'kegiatan-kelas':        { label: 'Kegiatan Kelas', dot: '#FFD93B', n: 13 },
-  'sentra-balok':          { label: 'Sentra Balok', dot: '#8ED1FC', n: 8 },
-  'market-day':            { label: 'Cooking and Market Day', dot: '#FF8FAB', n: 8 },
-  'hari-nasional':         { label: 'Hari Nasional', dot: '#7ED9A9', n: 10, order: [9, 10, 1, 2, 3, 4, 5, 6, 7, 8],
-                             caps: ['Hari Kartini', 'Hari Kartini', 'Hari Kartini', '17 Agustus', '17 Agustus', '17 Agustus', 'Hari Batik', 'Hari Pahlawan', 'Hari Ayah', 'Hari Ayah'] },
-  'pawai':                 { label: 'Pawai', dot: '#8ED1FC', n: 12 },
-  'manasik-haji':          { label: 'Manasik Haji', dot: '#FF8FAB', n: 8, ext: ['png', 'jpg', 'jpg', 'jpg', 'jpg', 'jpg', 'jpg', 'jpg'], layout: 'rows', order: [3, 2, 4, 6, 7, 1, 5, 8] },
-  'belajar-quran':         { label: 'Belajar Qur\'an', dot: '#7ED9A9', n: 8 },
-  'idul-adha':             { label: 'Idul Adha & Fitri', dot: '#7ED9A9', n: 10 },
-  'fun-trip':              { label: 'Fun Trip', dot: '#C9B6FF', n: 7 },
-  'porseni':               { label: 'Porseni', dot: '#FFB86B', n: 4 },
-  'pentas-seni':           { label: 'Pentas Seni', dot: '#FFD93B', n: 5 },
-  'parsel-lebaran':        { label: 'Membuat Parsel Lebaran', dot: '#FF8FAB', n: 6, ext: ['png', 'jpg', 'jpg', 'jpg', 'jpg', 'jpg'] },
-  'parenting':             { label: 'Parenting', dot: '#7ED9A9', n: 6 },
-};
-
-const photos = [];
-for (const [key, c] of Object.entries(CATEGORIES)) {
-  const nums = c.order || Array.from({ length: c.n }, (_, k) => k + 1);
-  for (const i of nums) {
-    const ext = Array.isArray(c.ext) ? c.ext[i - 1] : (c.ext || 'jpg');
-    photos.push({ src: `assets/foto/${key}-${i}.${ext}`, cat: key, label: (c.caps && c.caps[i - 1]) || c.label });
-  }
-}
-
-// selotip warna-warni & kemiringan polaroid
+// ===== Galeri =====
+// Foto & tombol album ditulis langsung di index.html (bagian GALERI).
+// Bagian JS ini cuma buat: filter album + animasi + buka lightbox. Nggak perlu diedit.
 const TAPES = [
   'repeating-linear-gradient(45deg, rgba(255,143,171,.8) 0 8px, rgba(255,214,226,.8) 8px 16px)',
   'repeating-linear-gradient(45deg, rgba(142,209,252,.8) 0 8px, rgba(226,244,255,.8) 8px 16px)',
@@ -37,17 +12,19 @@ const TILTS = [-3, 2, -1.5, 3, -2.5, 1.5, -1, 2.5];
 
 const galleryEl = document.getElementById('gallery');
 const filtersEl = document.getElementById('filters');
-const moreBtn = document.getElementById('moreBtn');
-const PAGE = 999; // semua foto langsung tampil
-let current = Object.keys(CATEGORIES)[0];
-let shown = PAGE;
+const allPhotos = [...galleryEl.querySelectorAll('.polaroid')];
+const filterBtns = [...filtersEl.querySelectorAll('button')];
+let current = (filtersEl.querySelector('button.active') || filterBtns[0]).dataset.cat;
 let visibleList = [];
 
-function renderFilters() {
-  const all = Object.entries(CATEGORIES).map(([k, c]) => [k, c.label, c.dot]);
-  filtersEl.innerHTML = all.map(([k, l, d]) =>
-    `<button data-cat="${k}" style="--dot:${d}" class="${k === current ? 'active' : ''}">${l}</button>`).join('');
-}
+// kemiringan & warna selotip per foto (urut per album)
+const counter = {};
+allPhotos.forEach(el => {
+  const c = el.dataset.cat;
+  const i = counter[c] = (counter[c] || 0) + 1;
+  el.style.setProperty('--r', `${TILTS[(i - 1) % TILTS.length]}deg`);
+  el.style.setProperty('--tape', TAPES[(i - 1) % TAPES.length]);
+});
 
 // foto galeri muncul satu-satu saat di-scroll
 const photoIO = new IntersectionObserver(entries => {
@@ -61,29 +38,34 @@ const photoIO = new IntersectionObserver(entries => {
 }, { threshold: 0.15, rootMargin: '0px 0px -40px 0px' });
 
 function renderGallery() {
-  visibleList = photos.filter(p => p.cat === current);
-  galleryEl.classList.toggle('rows', CATEGORIES[current].layout === 'rows');
-  const list = visibleList.slice(0, shown);
-  galleryEl.innerHTML = list.map((p, i) =>
-    `<figure class="polaroid" data-i="${i}" style="--r:${TILTS[i % TILTS.length]}deg;--tape:${TAPES[i % TAPES.length]}">
-       <img src="${p.src}" alt="${p.label}" loading="lazy">
-       <figcaption>${p.label}</figcaption>
-     </figure>`).join('');
-  moreBtn.style.display = shown < visibleList.length ? '' : 'none';
-  galleryEl.querySelectorAll('.polaroid').forEach(el => photoIO.observe(el));
+  visibleList = [];
+  const activeBtn = filterBtns.find(b => b.dataset.cat === current);
+  galleryEl.classList.toggle('rows', !!(activeBtn && activeBtn.dataset.layout === 'rows'));
+  allPhotos.forEach(el => {
+    if (el.dataset.cat === current) {
+      el.style.display = '';
+      el.dataset.i = visibleList.length;
+      visibleList.push({
+        src: el.querySelector('img').getAttribute('src'),
+        label: el.querySelector('figcaption')?.textContent || ''
+      });
+      photoIO.observe(el);
+    } else {
+      photoIO.unobserve(el);
+      el.classList.remove('g-in');
+      el.style.display = 'none';
+    }
+  });
 }
 
 filtersEl.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
   current = b.dataset.cat;
-  shown = PAGE;
-  renderFilters();
+  filterBtns.forEach(x => x.classList.toggle('active', x === b));
   renderGallery();
 });
-moreBtn.addEventListener('click', () => { shown += PAGE; renderGallery(); });
 
-renderFilters();
 renderGallery();
 
 // ===== Lightbox =====
@@ -110,7 +92,7 @@ function step(d) { lbIndex = (lbIndex + d + lbList.length) % lbList.length; show
 
 galleryEl.addEventListener('click', e => {
   const f = e.target.closest('figure');
-  if (f) openLB(visibleList.slice(0, shown), +f.dataset.i);
+  if (f) openLB(visibleList, +f.dataset.i);
 });
 document.querySelectorAll('[data-lightbox]').forEach(fig => {
   fig.addEventListener('click', () => {
@@ -238,7 +220,7 @@ if (!reduce) {
   });
 
   // lebah-lebah terbang lewat di berbagai section
-  const roamSpots = ['#tentang', '#visi-misi', '#program', '#guru', '#galeri', '#video', '#wisuda', '#daftar'];
+  const roamSpots = ['#fasilitas', '#visi-misi', '#program', '#guru', '#galeri', '#video', '#wisuda', '#daftar'];
   roamSpots.forEach((sel, i) => {
     const sec = document.querySelector(sel);
     if (!sec) return;
